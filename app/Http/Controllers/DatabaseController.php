@@ -4,7 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-use PDO;
+use App\Support\DatabaseStatus;
+use App\Support\EnvWriter;
 
 use Illuminate\Support\Facades\Artisan;
 
@@ -19,24 +20,16 @@ class DatabaseController extends Controller
      //============================================ INDEX CHECK DATABASE TABLE IF ERROR TRY ADD ONE MORE TIME ===================================== //
     public function migrations_db(){
 
-        try {
-            $db_host = env('DB_HOST');
-            $db_username = env('DB_USERNAME');
-            $db_password = env('DB_PASSWORD');
-
-            $db = new PDO("mysql:host=$db_host", $db_username, $db_password);
-        } catch (\Exception $e) {
-           
-            return redirect(url('/connection_db'))->with('errors', 'Błąd połączenia z bazą danych.');
+        if (in_array(DatabaseStatus::check(), ['no_connection', 'no_database'])) {
+            return redirect(url('/'));
         }
 
-        //migrations db -> manually_db blade
-        Artisan::call('migrate:fresh');
-        
+        // migrate zamiast migrate:fresh - nie kasuje istniejących danych
+        Artisan::call('migrate', ['--force' => true]);
+
         return redirect(url('/'));
 
-    } 
-   
+    }
 
     //==================================================================== END ============================================================= //
 
@@ -60,62 +53,42 @@ class DatabaseController extends Controller
 
     public function config_db(Request $request){
 
-                
-        $host = $request -> input('host');
-        $port = $request -> input('port'); 
-        $database = $request -> input('database'); 
-        $username = $request -> input('username'); 
-        $password = $request -> input('password'); 
-        
-        $src_file = "../.env";
-        
-        $file = file($src_file) or exit("Nie można zapisać zmian w pliku .env spróbuj ręcznie!");;
-        $lines = array_map(function ($value) { return rtrim($value, PHP_EOL); }, $file);
-        $lines[9] = 'DB_HOST='.$host;
-        $lines[10] = 'DB_PORT='.$port;
-        $lines[11] = 'DB_DATABASE='.$database;
-        $lines[12] = 'DB_USERNAME='.$username;
-        $lines[13] = 'DB_PASSWORD='.$password;
-        $lines = array_values($lines);
-        $content = implode(PHP_EOL, $lines);
-        file_put_contents($src_file, $content);
+        $validator = validator($request->all(), [
+            'host' => ['required', 'regex:/^[A-Za-z0-9_.\-]+$/'],
+            'port' => ['required', 'integer', 'between:1,65535'],
+            'database' => ['required', 'regex:/^[A-Za-z0-9_]+$/'],
+            'username' => ['required', 'not_regex:/["\r\n]/'],
+            'password' => ['nullable', 'not_regex:/["\r\n]/'],
+        ]);
 
-        try {
-            if(env('DB_DATABASE')) {
-                $db_host = env('DB_HOST');
-                $db_username = env('DB_USERNAME');
-                $db_password = env('DB_PASSWORD');
-                
-                try{
-                $db = new PDO("mysql:host=$db_host", $db_username, $db_password);
-            
-                } catch (\Exception $e) {
-              
-                return redirect(url('/connection_db'))->with('errors', 'Błąd połączenia z bazą danych.</br> Sprawdź czy baza danych o nazwie <b>'.$database.'</b> istnieje <br>
-                Sprawdź czy użytkownik o nazwie <b>'.$username.'</b> istnieje <br>
-                Sprawdź czy hasło <b>'.$password.'</b> jest poprawne <br>
-                ');
-            }
-                return redirect(url('/'));
-            }
-            else
-            {
-
-            $db = new PDO("mysql:host=$host", $username, $password);
-
-            }
-        } catch (\Exception $e) {
-            
-            return redirect(url('/connection_db'))->with('errors', 'Błąd połączenia z bazą danych.</br> Sprawdź czy baza danych o nazwie <b>'.$database.'</b> istnieje <br>
-            Sprawdź czy użytkownik o nazwie <b>'.$username.'</b> istnieje <br>
-            Sprawdź czy hasło <b>'.$password.'</b> jest poprawne <br>
-            ');
+        if ($validator->fails()) {
+            return redirect(url('/connection_db'))->with('db_error', 'Niepoprawne dane w formularzu.');
         }
-        
 
-       
+        $data = $validator->validated();
+        $data['password'] = (string) ($data['password'] ?? '');
+
+        // najpierw test nowych danych, dopiero potem zapis
+        foreach ($data as $key => $value) {
+            config(["database.connections.mysql.$key" => $value]);
+        }
+
+        if (DatabaseStatus::check() === 'no_connection') {
+            return redirect(url('/connection_db'))
+                ->with('db_error', 'Błąd połączenia z bazą danych. Sprawdź host, port, użytkownika i hasło.');
+        }
+
+        EnvWriter::set([
+            'DB_HOST' => $data['host'],
+            'DB_PORT' => $data['port'],
+            'DB_DATABASE' => $data['database'],
+            'DB_USERNAME' => $data['username'],
+            'DB_PASSWORD' => $data['password'],
+        ]);
+        Artisan::call('config:clear');
+
         return redirect(url('/'));
-        
+
     }
 
 

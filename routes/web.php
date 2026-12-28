@@ -75,13 +75,12 @@ use App\Http\Controllers\OperationDatabaseController;
 
 // ===================================================================== DATABASE =============================================================== //
 
-Route::get('/migrations_db', [DatabaseController::class, 'migrations_db']); // IF TABLE NOT EXIST IN DATABASE CREATE MIGRATIONS
-
-Route::get('/connection_db', [DatabaseController::class, 'connection_db']); // CHECK CONNECTION TO DATABASE
-
-Route::post('/config_db', [DatabaseController::class, 'config_db']); // CHECK CONNECTION TO DATABASE
-
-Route::get('/install_db', [DatabaseController::class, 'install_db']); // CHECK CONNECTION TO DATABASE
+Route::middleware('installer')->group(function () {
+    Route::post('/migrations_db', [DatabaseController::class, 'migrations_db']);
+    Route::get('/connection_db', [DatabaseController::class, 'connection_db']);
+    Route::post('/config_db', [DatabaseController::class, 'config_db']);
+    Route::post('/install_db', [DatabaseController::class, 'install_db']);
+});
 
 
 // ===================================================================== END =============================================================== //

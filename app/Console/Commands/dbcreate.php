@@ -41,6 +41,10 @@ class dbcreate extends Command
         $charset = config("database.connections.mysql.charset",'utf8mb4');
         $collation = config("database.connections.mysql.collation",'utf8mb4_unicode_ci');
 
+        if (!preg_match('/^[A-Za-z0-9_]+$/', (string) $schemaName)) {
+            throw new \InvalidArgumentException('Niedozwolona nazwa bazy danych');
+        }
+
         config(["database.connections.mysql.database" => null]);
 
         $query = "CREATE DATABASE IF NOT EXISTS $schemaName CHARACTER SET $charset COLLATE $collation;";

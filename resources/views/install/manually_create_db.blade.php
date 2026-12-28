@@ -80,7 +80,10 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-dismiss="modal">Anuluj</button>
-        <a href="{{url('/install_db')}}" class="btn btn-success">Dodaj</a>
+        <form action="{{ url('/install_db') }}" method="POST">
+          @csrf
+          <button type="submit" class="btn btn-success">Dodaj</button>
+        </form>
       </div>
     </div>
   </div>

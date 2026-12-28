@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-use PDO;
 
 use Illuminate\Support\Facades\DB;
 
@@ -170,68 +169,20 @@ class FilmsController extends Controller
     public function index()
     {
 
-        //====================================================== check exist database and connection ==============================================//
+        $status = \App\Support\DatabaseStatus::check();
 
+        if ($status !== 'ok') {
+            // po instalacji nie otwieramy ponownie instalatora
+            abort_if(\App\Support\DatabaseStatus::isInstalled(), 503, 'Baza danych jest chwilowo niedostępna.');
 
-        try {
-            $db_host = env('DB_HOST');
-            $db_username = env('DB_USERNAME');
-            $db_password = env('DB_PASSWORD');
-            $db_database = env('DB_DATABASE');
-
-            if(env('DB_DATABASE')) {
-                $db_host = env('DB_HOST');
-                $db_username = env('DB_USERNAME');
-                $db_password = env('DB_PASSWORD');
-
-                $db = new PDO("mysql:host=$db_host", $db_username, $db_password);
-
-            }
-            else
-            {
-            $db = new PDO("mysql:host=$db_host", $db_username, $db_password);
+            if ($status === 'no_connection') {
+                return view('install.manually');
             }
 
-        } catch (\Exception $e) {
-            return redirect(url('/connection_db'))->with('errors', 'Błąd połączenia z bazą danych.');
+            return view($status === 'no_database' ? 'install.manually_create_db' : 'install.manually_db');
         }
 
-        if(env('DB_DATABASE')) {
-
-
-            try {
-                $db_name = env('DB_DATABASE');
-                $pdo = DB::connection()->getPdo();
-                $stmt = $pdo->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '$db_name'");
-                $result = $stmt->fetch();
-                $count = $result[0];
-
-            }
-            catch (\Exception $e) {
-                return view('install.manually_create_db');
-            }
-
-
-            if(isset($count)){
-                if($count === 1){
-
-                    if (!Schema::hasTable('films', 'tags', 'stars', 'studios', 'films_tags', 'films_stars ', 'films_studios', 'users')){
-                        return view('install.manually_db');
-                    }
-                }
-            }else{
-                return redirect(url('/connection_db'))
-                ->with('errors', "Brak bazy danych o nazwie $db_database");
-            }
-
-
-        }
-        else
-        {
-            return view('install.manually');
-        }
-
-        // ========================================================== END ===================================================================== //
+        \App\Support\DatabaseStatus::markInstalled();
 
         $films = FilmSort::paginate(FilmSort::apply($this->activeFilmsQuery()));
 

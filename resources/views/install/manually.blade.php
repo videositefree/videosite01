@@ -18,10 +18,10 @@
       </div>
     @endif
 
-    @if (\Session::has('errors'))
+    @if (\Session::has('db_error'))
       <div class="alert alert-danger text-center">
           <ul>
-              {!! \Session::get('errors') !!}
+              {{ \Session::get('db_error') }}
           </ul>
       </div>
     @endif
